@@ -1,0 +1,124 @@
+# Prometheus Alert Rules for MERS
+groups:
+  - name: mers_alerts
+    rules:
+      # System-level alerts
+      - alert: HighCPUUsage
+        expr: 100 - (avg by(instance) (irate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High CPU usage detected"
+          description: "CPU usage is above 80% for more than 5 minutes on {{ $labels.instance }}"
+
+      - alert: HighMemoryUsage
+        expr: (node_memory_MemTotal_bytes - node_memory_MemAvailable_bytes) / node_memory_MemTotal_bytes * 100 > 85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High memory usage detected"
+          description: "Memory usage is above 85% for more than 5 minutes on {{ $labels.instance }}"
+
+      - alert: DiskSpaceLow
+        expr: (node_filesystem_avail_bytes / node_filesystem_size_bytes) * 100 < 10
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Low disk space"
+          description: "Disk space is below 10% on {{ $labels.instance }}"
+
+      # Application-level alerts
+      - alert: JavaServiceDown
+        expr: up{job="java-services"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Java services are down"
+          description: "Java microservices are not responding"
+
+      - alert: WebBackendDown
+        expr: up{job="mers-api"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Web backend is down"
+          description: "PHP web backend is not responding"
+
+      - alert: DatabaseConnectionFailure
+        expr: mysql_up == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Database connection failure"
+          description: "Cannot connect to MySQL database"
+
+      - alert: RedisConnectionFailure
+        expr: redis_up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Redis connection failure"
+          description: "Cannot connect to Redis cache"
+
+      # MERS-specific alerts
+      - alert: HighIncidentRate
+        expr: increase(mers_incidents_total[1h]) > 10
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High incident rate detected"
+          description: "More than 10 incidents reported in the last hour"
+
+      - alert: VesselTrackingFailure
+        expr: increase(mers_vessel_tracking_errors_total[5m]) > 5
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Vessel tracking failures"
+          description: "Multiple vessel tracking failures detected"
+
+      - alert: AlertSystemFailure
+        expr: increase(mers_alert_delivery_failures_total[5m]) > 3
+        for: 0m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alert system failures"
+          description: "Alert delivery system is experiencing failures"
+
+      - alert: GeofenceViolations
+        expr: increase(mers_geofence_violations_total[10m]) > 5
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Multiple geofence violations"
+          description: "Multiple vessels have violated geofence boundaries"
+
+      # Performance alerts
+      - alert: HighResponseTime
+        expr: histogram_quantile(0.95, rate(http_request_duration_seconds_bucket[5m])) > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High response time"
+          description: "95th percentile response time is above 2 seconds"
+
+      - alert: HighErrorRate
+        expr: rate(http_requests_total{status=~"5.."}[5m]) / rate(http_requests_total[5m]) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High error rate"
+          description: "Error rate is above 5% for more than 5 minutes"

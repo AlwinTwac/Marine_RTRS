@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Proximity Warning System Test</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="css/proximity-warnings.css" rel="stylesheet">
+    <style>
+        #testMap { height: 500px; }
+        .distance-info { 
+            background: #f8f9fa; 
+            padding: 10px; 
+            border-radius: 5px; 
+            margin: 10px 0; 
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <h1><i class="fas fa-exclamation-triangle me-2 text-warning"></i>Proximity Warning System Test</h1>
+        <p class="text-muted">Testing vessel proximity detection and warning bubbles</p>
+        
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-map me-2"></i>Test Map with Proximity Warnings</h5>
+                    </div>
+                    <div class="card-body p-0">
+                        <div id="testMap"></div>
+                    </div>
+                </div>
+                
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <h5><i class="fas fa-cogs me-2"></i>Test Controls</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-6">
+                                <button class="btn btn-success w-100 mb-2" onclick="simulateCloseVessels()">
+                                    <i class="fas fa-compress-arrows-alt me-2"></i>Simulate Close Vessels (< 500m)
+                                </button>
+                                <button class="btn btn-warning w-100 mb-2" onclick="simulateDistantVessels()">
+                                    <i class="fas fa-expand-arrows-alt me-2"></i>Simulate Distant Vessels (> 500m)
+                                </button>
+                            </div>
+                            <div class="col-md-6">
+                                <button class="btn btn-info w-100 mb-2" onclick="testRealData()">
+                                    <i class="fas fa-database me-2"></i>Test with Real GPS Data
+                                </button>
+                                <button class="btn btn-secondary w-100 mb-2" onclick="clearMap()">
+                                    <i class="fas fa-trash me-2"></i>Clear Map
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-info-circle me-2"></i>Proximity Status</h5>
+                    </div>
+                    <div class="card-body" id="proximityStatus">
+                        <div class="text-muted text-center">
+                            <i class="fas fa-ship fa-2x mb-2"></i>
+                            <p>No vessels loaded</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <h5><i class="fas fa-ruler me-2"></i>Distance Calculator</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="distance-info" id="distanceInfo">
+                            <strong>Current Distance:</strong> <span id="currentDistance">--</span><br>
+                            <strong>Threshold:</strong> 500 meters<br>
+                            <strong>Status:</strong> <span id="proximityStatusText">--</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <h5><i class="fas fa-list me-2"></i>Test Results</h5>
+                    </div>
+                    <div class="card-body" id="testResults">
+                        <div class="text-muted">No tests run yet</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/config.js"></script>
+    
+    <script>
+        let testMap;
+        let vesselMarkers = [];
+        let warningBubbles = [];
+        
+        // Initialize test map
+        function initTestMap() {
+            testMap = L.map('testMap').setView([-17.8537, 31.0066], 12);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(testMap);
+        }
+        
+        // Calculate distance between two points (Haversine formula)
+        function calculateDistance(lat1, lng1, lat2, lng2) {
+            const R = 6371000; // Earth's radius in meters
+            const dLat = toRadians(lat2 - lat1);
+            const dLng = toRadians(lng2 - lng1);
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) *
+                    Math.sin(dLng/2) * Math.sin(dLng/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return R * c;
+        }
+        
+        function toRadians(degrees) {
+            return degrees * (Math.PI / 180);
+        }
+        
+        // Add vessel marker
+        function addVesselMarker(name, lat, lng, color = '#007bff') {
+            const marker = L.marker([lat, lng], {
+                icon: L.divIcon({
+                    html: `<div style="background: ${color}; color: white; border-radius: 50%; width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: bold; border: 2px solid white; box-shadow: 0 2px 4px rgba(0,0,0,0.3);">🚢</div>`,
+                    iconSize: [20, 20],
+                    iconAnchor: [10, 10]
+                })
+            });
+            
+            marker.bindPopup(`<strong>${name}</strong><br>Lat: ${lat.toFixed(6)}<br>Lng: ${lng.toFixed(6)}`);
+            marker.addTo(testMap);
+            vesselMarkers.push({marker, name, lat, lng});
+            
+            return marker;
+        }
+        
+        // Add proximity warning bubble
+        function addProximityWarning(lat, lng, vesselName, distance) {
+            const warningBubble = L.marker([lat, lng], {
+                icon: L.divIcon({
+                    html: `
+                        <div class="proximity-warning-bubble" style="
+                            position: relative;
+                            width: 40px;
+                            height: 40px;
+                            background: rgba(255, 71, 87, 0.9);
+                            border: 3px solid #ff4757;
+                            border-radius: 50%;
+                            display: flex;
+                            align-items: center;
+                            justify-content: center;
+                            color: white;
+                            font-weight: bold;
+                            font-size: 18px;
+                            box-shadow: 0 0 20px rgba(255, 71, 87, 0.6);
+                            z-index: 1000;
+                        ">
+                            ⚠
+                        </div>
+                    `,
+                    iconSize: [40, 40],
+                    iconAnchor: [20, 20]
+                }),
+                zIndexOffset: 1000
+            });
+            
+            warningBubble.bindPopup(`
+                <div class="proximity-warning-popup">
+                    <h6 class="text-danger mb-2">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Proximity Warning
+                    </h6>
+                    <p class="mb-1"><strong>Vessel:</strong> ${vesselName}</p>
+                    <p class="mb-1"><strong>Distance:</strong> ${distance.toFixed(0)} meters</p>
+                    <p class="mb-0 text-warning">
+                        <small><i class="fas fa-info-circle me-1"></i>
+                        Vessels are within proximity threshold</small>
+                    </p>
+                </div>
+            `);
+            
+            warningBubble.addTo(testMap);
+            warningBubbles.push(warningBubble);
+        }
+        
+        // Clear all markers and warnings
+        function clearMap() {
+            vesselMarkers.forEach(v => testMap.removeLayer(v.marker));
+            warningBubbles.forEach(w => testMap.removeLayer(w));
+            vesselMarkers = [];
+            warningBubbles = [];
+            
+            updateStatus('Map cleared', 'secondary');
+            updateDistanceInfo('--', '--');
+        }
+        
+        // Simulate close vessels (within 500m)
+        function simulateCloseVessels() {
+            clearMap();
+            
+            const baseLat = -17.8537;
+            const baseLng = 31.0066;
+            
+            // Add SEON101
+            const seon101Lat = baseLat;
+            const seon101Lng = baseLng;
+            addVesselMarker('SEON101', seon101Lat, seon101Lng, '#007bff');
+            
+            // Add Decanter very close (300m away)
+            const decanterLat = baseLat + 0.002; // ~220m north
+            const decanterLng = baseLng + 0.002; // ~220m east
+            addVesselMarker('Decanter', decanterLat, decanterLng, '#28a745');
+            
+            // Calculate actual distance
+            const distance = calculateDistance(seon101Lat, seon101Lng, decanterLat, decanterLng);
+            
+            // Add warning bubbles
+            addProximityWarning(seon101Lat, seon101Lng, 'SEON101', distance);
+            addProximityWarning(decanterLat, decanterLng, 'Decanter', distance);
+            
+            // Fit map to show both vessels
+            const bounds = L.latLngBounds([[seon101Lat, seon101Lng], [decanterLat, decanterLng]]);
+            testMap.fitBounds(bounds, {padding: [50, 50]});
+            
+            updateStatus(`Proximity Alert: ${distance.toFixed(0)}m apart`, 'danger');
+            updateDistanceInfo(distance.toFixed(0) + ' meters', 'CLOSE - Warning Active');
+            
+            addTestResult('Close Vessels Test', `Distance: ${distance.toFixed(0)}m - Warnings shown`, 'success');
+        }
+        
+        // Simulate distant vessels (over 500m)
+        function simulateDistantVessels() {
+            clearMap();
+            
+            const baseLat = -17.8537;
+            const baseLng = 31.0066;
+            
+            // Add SEON101
+            const seon101Lat = baseLat;
+            const seon101Lng = baseLng;
+            addVesselMarker('SEON101', seon101Lat, seon101Lng, '#007bff');
+            
+            // Add Decanter far away (1000m away)
+            const decanterLat = baseLat + 0.008; // ~880m north
+            const decanterLng = baseLng + 0.008; // ~880m east
+            addVesselMarker('Decanter', decanterLat, decanterLng, '#28a745');
+            
+            // Calculate actual distance
+            const distance = calculateDistance(seon101Lat, seon101Lng, decanterLat, decanterLng);
+            
+            // Fit map to show both vessels
+            const bounds = L.latLngBounds([[seon101Lat, seon101Lng], [decanterLat, decanterLng]]);
+            testMap.fitBounds(bounds, {padding: [50, 50]});
+            
+            updateStatus(`Monitoring SEON101 & Decanter`, 'success');
+            updateDistanceInfo(distance.toFixed(0) + ' meters', 'SAFE - No warnings');
+            
+            addTestResult('Distant Vessels Test', `Distance: ${distance.toFixed(0)}m - No warnings`, 'info');
+        }
+        
+        // Test with real GPS data
+        async function testRealData() {
+            clearMap();
+            
+            try {
+                const response = await fetch(`${CONFIG.API_BASE_URL}/dashboard/map-data`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    const seon101 = data.data.vessels.find(v => v.vessel_name.toLowerCase() === 'seon101');
+                    const decanter = data.data.vessels.find(v => v.vessel_name.toLowerCase() === 'decanter');
+                    
+                    if (seon101 && decanter) {
+                        // Add real vessel markers
+                        addVesselMarker('SEON101', seon101.latitude, seon101.longitude, '#007bff');
+                        addVesselMarker('Decanter', decanter.latitude, decanter.longitude, '#28a745');
+                        
+                        // Calculate distance
+                        const distance = calculateDistance(
+                            seon101.latitude, seon101.longitude,
+                            decanter.latitude, decanter.longitude
+                        );
+                        
+                        // Add warnings if close
+                        if (distance <= 500) {
+                            addProximityWarning(seon101.latitude, seon101.longitude, 'SEON101', distance);
+                            addProximityWarning(decanter.latitude, decanter.longitude, 'Decanter', distance);
+                            updateStatus(`Real Data Proximity Alert: ${distance.toFixed(0)}m apart`, 'danger');
+                            updateDistanceInfo(distance.toFixed(0) + ' meters', 'CLOSE - Warning Active');
+                        } else {
+                            updateStatus(`Real Data: Monitoring SEON101 & Decanter`, 'success');
+                            updateDistanceInfo(distance.toFixed(0) + ' meters', 'SAFE - No warnings');
+                        }
+                        
+                        // Fit map to show both vessels
+                        const bounds = L.latLngBounds([
+                            [seon101.latitude, seon101.longitude], 
+                            [decanter.latitude, decanter.longitude]
+                        ]);
+                        testMap.fitBounds(bounds, {padding: [100, 100], maxZoom: 12});
+                        
+                        addTestResult('Real GPS Data Test', `Distance: ${distance.toFixed(0)}m - Using live coordinates`, 'primary');
+                    } else {
+                        updateStatus('Real GPS data not available for both vessels', 'warning');
+                        addTestResult('Real GPS Data Test', 'One or both vessels not found', 'warning');
+                    }
+                } else {
+                    updateStatus('Failed to load real GPS data', 'danger');
+                    addTestResult('Real GPS Data Test', 'API error', 'danger');
+                }
+            } catch (error) {
+                updateStatus('Error loading real GPS data', 'danger');
+                addTestResult('Real GPS Data Test', `Error: ${error.message}`, 'danger');
+            }
+        }
+        
+        // Update status display
+        function updateStatus(message, type) {
+            const statusDiv = document.getElementById('proximityStatus');
+            const iconClass = type === 'danger' ? 'fa-exclamation-triangle' : 
+                             type === 'warning' ? 'fa-exclamation-circle' : 
+                             type === 'success' ? 'fa-check-circle' : 'fa-info-circle';
+            
+            statusDiv.innerHTML = `
+                <div class="alert alert-${type} mb-0">
+                    <i class="fas ${iconClass} me-2"></i>
+                    ${message}
+                </div>
+            `;
+        }
+        
+        // Update distance info
+        function updateDistanceInfo(distance, status) {
+            document.getElementById('currentDistance').textContent = distance;
+            document.getElementById('proximityStatusText').textContent = status;
+        }
+        
+        // Add test result
+        function addTestResult(testName, result, type) {
+            const resultsDiv = document.getElementById('testResults');
+            const timestamp = new Date().toLocaleTimeString();
+            
+            const resultHtml = `
+                <div class="alert alert-${type} alert-sm mb-2">
+                    <strong>${testName}</strong><br>
+                    <small>${result}<br>
+                    <i class="fas fa-clock me-1"></i>${timestamp}</small>
+                </div>
+            `;
+            
+            if (resultsDiv.innerHTML.includes('No tests run yet')) {
+                resultsDiv.innerHTML = resultHtml;
+            } else {
+                resultsDiv.innerHTML = resultHtml + resultsDiv.innerHTML;
+            }
+        }
+        
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            initTestMap();
+            updateStatus('Test map initialized', 'info');
+            console.log('Proximity warning test page initialized');
+        });
+    </script>
+</body>
+</html>

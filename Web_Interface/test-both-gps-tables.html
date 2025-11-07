@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Both GPS Tables Test</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .gps-source-gps_logs { border-left: 4px solid #28a745; }
+        .gps-source-gps_logs2 { border-left: 4px solid #007bff; }
+        .gps-source-fallback { border-left: 4px solid #dc3545; }
+        .coordinates { font-family: monospace; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <h1><i class="fas fa-satellite-dish me-2"></i>Both GPS Tables Active Test</h1>
+        <p class="text-muted">Testing both Decanter (gps_logs) and SEON101 (gps_logs2) with real GPS data</p>
+        
+        <button class="btn btn-success mb-3" onclick="testBothTables()">
+            <i class="fas fa-sync" id="refreshIcon"></i> Test Both GPS Tables
+        </button>
+        
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header bg-success text-white">
+                        <h5><i class="fas fa-ship me-2"></i>Decanter → gps_logs</h5>
+                    </div>
+                    <div class="card-body" id="decanterStatus">
+                        <div class="text-center">
+                            <i class="fas fa-circle-notch fa-spin"></i> Loading...
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header bg-primary text-white">
+                        <h5><i class="fas fa-ship me-2"></i>SEON101 → gps_logs2</h5>
+                    </div>
+                    <div class="card-body" id="seon101Status">
+                        <div class="text-center">
+                            <i class="fas fa-circle-notch fa-spin"></i> Loading...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-map me-2"></i>Map API Response</h5>
+                    </div>
+                    <div class="card-body" id="mapApiStatus">
+                        <div class="text-center">
+                            <i class="fas fa-circle-notch fa-spin"></i> Loading...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mt-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5><i class="fas fa-database me-2"></i>Raw GPS Data Comparison</h5>
+                    </div>
+                    <div class="card-body" id="rawDataComparison">
+                        <div class="text-center">
+                            <i class="fas fa-circle-notch fa-spin"></i> Loading...
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script>
+        async function testBothTables() {
+            const refreshIcon = document.getElementById('refreshIcon');
+            refreshIcon.classList.add('fa-spin');
+            
+            try {
+                await Promise.all([
+                    testMapAPI(),
+                    testRawGPSData()
+                ]);
+            } catch (error) {
+                console.error('Error testing GPS tables:', error);
+            } finally {
+                refreshIcon.classList.remove('fa-spin');
+            }
+        }
+        
+        async function testMapAPI() {
+            try {
+                const response = await fetch(`${CONFIG.API_BASE_URL}/dashboard/map-data`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Find Decanter and SEON101
+                    const decanter = data.data.vessels.find(v => 
+                        v.vessel_name.toLowerCase() === 'decanter'
+                    );
+                    const seon101 = data.data.vessels.find(v => 
+                        v.vessel_name.toLowerCase() === 'seon101'
+                    );
+                    
+                    // Update Decanter status
+                    updateVesselStatus('decanterStatus', decanter, 'gps_logs');
+                    
+                    // Update SEON101 status
+                    updateVesselStatus('seon101Status', seon101, 'gps_logs2');
+                    
+                    // Show all vessels in map API response
+                    let mapHtml = `
+                        <div class="alert alert-success">
+                            <i class="fas fa-check-circle me-2"></i>
+                            Map API returned ${data.data.vessels.length} vessels
+                        </div>
+                    `;
+                    
+                    if (data.debug) {
+                        mapHtml += `
+                            <div class="alert alert-info">
+                                <strong>Debug Info:</strong><br>
+                                <small>Timestamp: ${new Date(data.debug.timestamp).toLocaleString()}<br>
+                                Vessels: ${data.debug.vessel_names.join(', ')}<br>
+                                Sources: ${data.debug.gps_sources.join(', ')}</small>
+                            </div>
+                        `;
+                    }
+                    
+                    // Show all vessels
+                    data.data.vessels.forEach(vessel => {
+                        const isTarget = ['decanter', 'seon101'].includes(vessel.vessel_name.toLowerCase());
+                        const cardClass = `gps-source-${vessel.source}`;
+                        
+                        mapHtml += `
+                            <div class="card mb-2 ${cardClass}">
+                                <div class="card-body p-3">
+                                    <div class="row">
+                                        <div class="col-md-4">
+                                            <h6>${vessel.vessel_name} ${isTarget ? '⭐' : ''}</h6>
+                                            <span class="badge bg-secondary">${vessel.source}</span>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <div class="coordinates">
+                                                ${vessel.latitude ? vessel.latitude.toFixed(6) : 'NULL'}, 
+                                                ${vessel.longitude ? vessel.longitude.toFixed(6) : 'NULL'}
+                                            </div>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <small>
+                                                Sats: ${vessel.satellites || 'N/A'} | 
+                                                Alt: ${vessel.altitude || 'N/A'}<br>
+                                                ${vessel.last_position_update ? new Date(vessel.last_position_update).toLocaleString() : 'No timestamp'}
+                                            </small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    });
+                    
+                    document.getElementById('mapApiStatus').innerHTML = mapHtml;
+                } else {
+                    document.getElementById('mapApiStatus').innerHTML = `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            Map API Error: ${data.message}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                document.getElementById('mapApiStatus').innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Network Error: ${error.message}
+                    </div>
+                `;
+            }
+        }
+        
+        function updateVesselStatus(containerId, vessel, expectedSource) {
+            const container = document.getElementById(containerId);
+            
+            if (vessel) {
+                const hasRealGPS = vessel.source === expectedSource;
+                const hasValidCoords = vessel.latitude !== null && vessel.longitude !== null;
+                
+                let html = `
+                    <div class="alert ${hasRealGPS ? 'alert-success' : 'alert-warning'}">
+                        <i class="fas ${hasRealGPS ? 'fa-check-circle' : 'fa-exclamation-triangle'} me-2"></i>
+                        <strong>${hasRealGPS ? 'SUCCESS' : 'FALLBACK'}:</strong> 
+                        Source is ${vessel.source}
+                    </div>
+                `;
+                
+                if (hasValidCoords) {
+                    html += `
+                        <div class="coordinates mb-2">
+                            📍 ${vessel.latitude}, ${vessel.longitude}
+                        </div>
+                        <div class="small">
+                            <strong>Satellites:</strong> ${vessel.satellites || 'N/A'}<br>
+                            <strong>Altitude:</strong> ${vessel.altitude || 'N/A'}<br>
+                            <strong>Last Update:</strong> ${vessel.last_position_update ? new Date(vessel.last_position_update).toLocaleString() : 'N/A'}
+                        </div>
+                    `;
+                } else {
+                    html += `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-times-circle me-2"></i>
+                            No valid coordinates found
+                        </div>
+                    `;
+                }
+                
+                container.innerHTML = html;
+            } else {
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Vessel not found in API response
+                    </div>
+                `;
+            }
+        }
+        
+        async function testRawGPSData() {
+            try {
+                const response = await fetch('http://localhost/Marine_RTTS/Web_Backend/public/test-gps.php');
+                const data = await response.json();
+                
+                if (data.success) {
+                    let html = '<div class="row">';
+                    
+                    // gps_logs data
+                    if (data.data.gps_logs) {
+                        const gps1 = data.data.gps_logs;
+                        html += `
+                            <div class="col-md-6">
+                                <h6><i class="fas fa-database me-2 text-success"></i>gps_logs (for Decanter)</h6>
+                                <div class="alert ${gps1.count > 0 ? 'alert-success' : 'alert-warning'}">
+                                    <strong>Records:</strong> ${gps1.count}
+                                </div>
+                                ${gps1.latest ? `
+                                    <div class="coordinates">
+                                        📍 ${gps1.latest.latitude}, ${gps1.latest.longitude}
+                                    </div>
+                                    <div class="small mt-2">
+                                        <strong>Satellites:</strong> ${gps1.latest.satellites || 'N/A'}<br>
+                                        <strong>Altitude:</strong> ${gps1.latest.altitude || 'N/A'}<br>
+                                        <strong>Timestamp:</strong> ${new Date(gps1.latest.timestamp).toLocaleString()}
+                                    </div>
+                                ` : '<div class="text-muted">No data available</div>'}
+                            </div>
+                        `;
+                    }
+                    
+                    // gps_logs2 data
+                    if (data.data.gps_logs2) {
+                        const gps2 = data.data.gps_logs2;
+                        html += `
+                            <div class="col-md-6">
+                                <h6><i class="fas fa-database me-2 text-primary"></i>gps_logs2 (for SEON101)</h6>
+                                <div class="alert ${gps2.count > 0 ? 'alert-success' : 'alert-warning'}">
+                                    <strong>Records:</strong> ${gps2.count}
+                                </div>
+                                ${gps2.latest ? `
+                                    <div class="coordinates">
+                                        📍 ${gps2.latest.latitude}, ${gps2.latest.longitude}
+                                    </div>
+                                    <div class="small mt-2">
+                                        <strong>Satellites:</strong> ${gps2.latest.satellites || 'N/A'}<br>
+                                        <strong>Altitude:</strong> ${gps2.latest.altitude || 'N/A'}<br>
+                                        <strong>Timestamp:</strong> ${new Date(gps2.latest.timestamp).toLocaleString()}
+                                    </div>
+                                ` : '<div class="text-muted">No data available</div>'}
+                            </div>
+                        `;
+                    }
+                    
+                    html += '</div>';
+                    
+                    document.getElementById('rawDataComparison').innerHTML = html;
+                } else {
+                    document.getElementById('rawDataComparison').innerHTML = `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            Error loading raw GPS data: ${data.message}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                document.getElementById('rawDataComparison').innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        Network Error: ${error.message}
+                    </div>
+                `;
+            }
+        }
+        
+        // Auto-run test on page load
+        document.addEventListener('DOMContentLoaded', testBothTables);
+        
+        // Auto-refresh every 10 seconds
+        setInterval(testBothTables, 10000);
+    </script>
+</body>
+</html>

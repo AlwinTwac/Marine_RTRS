@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test Vessels Loading</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+        }
+        .success { background: #d4edda; color: #155724; }
+        .error { background: #f8d7da; color: #721c24; }
+        .info { background: #d1ecf1; color: #0c5460; }
+        pre {
+            background: #f4f4f4;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1>Vessels Loading Test</h1>
+    
+    <div id="status"></div>
+    <div id="results"></div>
+
+    <script>
+        const CONFIG = {
+            API_BASE_URL: 'http://localhost/Marine_RTTS/Web_Backend/public/api-test.php/api/v1'
+        };
+
+        function log(message, type = 'info') {
+            const statusDiv = document.getElementById('status');
+            const div = document.createElement('div');
+            div.className = `status ${type}`;
+            div.textContent = message;
+            statusDiv.appendChild(div);
+            console.log(message);
+        }
+
+        function displayResults(data) {
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = '<h2>Response Data:</h2><pre>' + 
+                JSON.stringify(data, null, 2) + '</pre>';
+        }
+
+        async function testVesselsEndpoint() {
+            log('Starting vessels endpoint test...', 'info');
+            
+            const url = `${CONFIG.API_BASE_URL}/vessels`;
+            log(`Testing URL: ${url}`, 'info');
+
+            try {
+                log('Making fetch request...', 'info');
+                
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    }
+                });
+
+                log(`Response status: ${response.status} ${response.statusText}`, 
+                    response.ok ? 'success' : 'error');
+
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+                }
+
+                const data = await response.json();
+                log('Response parsed successfully', 'success');
+
+                if (data.success && data.data) {
+                    log(`✓ Successfully loaded ${data.data.length} vessels`, 'success');
+                    displayResults(data);
+                } else {
+                    log('✗ Response success=false or no data', 'error');
+                    displayResults(data);
+                }
+
+            } catch (error) {
+                log(`✗ Error: ${error.message}`, 'error');
+                console.error('Full error:', error);
+            }
+        }
+
+        // Run test on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            log('Page loaded, starting test...', 'info');
+            testVesselsEndpoint();
+        });
+    </script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS Map Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .test-section { margin: 20px 0; padding: 20px; border: 1px solid #ddd; border-radius: 5px; }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+        pre { background: #f8f9fa; padding: 10px; border-radius: 5px; overflow-x: auto; max-height: 400px; }
+        .vessel-info { background: #e3f2fd; padding: 10px; margin: 10px 0; border-radius: 5px; }
+    </style>
+</head>
+<body>
+    <h1>GPS Map Data Test</h1>
+    
+    <div class="test-section">
+        <h2>Test GPS Data Sources</h2>
+        <button onclick="testGPSLogs()">Test GPS Logs</button>
+        <button onclick="testMapData()">Test Map Data API</button>
+        <button onclick="testBoth()">Test Both</button>
+    </div>
+    
+    <div id="results"></div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost/Marine_RTTS/Web_Backend/public/api-test.php/api/v1';
+        const GPS_TEST_URL = 'http://localhost/Marine_RTTS/Web_Backend/public/test-gps.php';
+        
+        function addResult(title, success, data) {
+            const results = document.getElementById('results');
+            const div = document.createElement('div');
+            div.className = `test-section ${success ? 'success' : 'error'}`;
+            
+            let content = `<h3>${title}</h3><p><strong>Status:</strong> ${success ? 'SUCCESS' : 'FAILED'}</p>`;
+            
+            // Special handling for vessel data
+            if (data?.data?.vessels && Array.isArray(data.data.vessels)) {
+                content += `<p><strong>Vessels Found:</strong> ${data.data.vessels.length}</p>`;
+                data.data.vessels.forEach((vessel, index) => {
+                    content += `
+                        <div class="vessel-info">
+                            <h4>Vessel ${index + 1}: ${vessel.vessel_name}</h4>
+                            <p><strong>Position:</strong> ${vessel.latitude}, ${vessel.longitude}</p>
+                            <p><strong>Source:</strong> ${vessel.source}</p>
+                            <p><strong>Last Update:</strong> ${vessel.last_position_update || 'N/A'}</p>
+                            <p><strong>Speed:</strong> ${vessel.speed_knots} knots</p>
+                            <p><strong>Satellites:</strong> ${vessel.satellites || 'N/A'}</p>
+                        </div>
+                    `;
+                });
+            }
+            
+            content += `
+                <details>
+                    <summary>View Full Response</summary>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </details>
+            `;
+            
+            div.innerHTML = content;
+            results.appendChild(div);
+        }
+        
+        async function testGPSLogs() {
+            try {
+                const response = await fetch(GPS_TEST_URL);
+                const data = await response.json();
+                addResult('GPS Logs Direct Test', response.ok && data.success, data);
+            } catch (error) {
+                addResult('GPS Logs Direct Test', false, { error: error.message });
+            }
+        }
+        
+        async function testMapData() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/dashboard/map-data`);
+                const data = await response.json();
+                addResult('Map Data API Test', response.ok && data.success, data);
+            } catch (error) {
+                addResult('Map Data API Test', false, { error: error.message });
+            }
+        }
+        
+        async function testBoth() {
+            await testGPSLogs();
+            await testMapData();
+        }
+    </script>
+</body>
+</html>

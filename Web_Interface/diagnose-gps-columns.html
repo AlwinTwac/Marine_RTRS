@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS Columns Diagnosis</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .coordinate-col { background-color: #fff3cd; }
+        pre { font-size: 12px; max-height: 300px; overflow-y: auto; }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <h1><i class="fas fa-bug me-2"></i>GPS Columns Diagnosis</h1>
+        <p class="text-muted">Diagnosing why lat/long values show as undefined</p>
+        
+        <button class="btn btn-primary mb-3" onclick="diagnose()">
+            <i class="fas fa-search" id="searchIcon"></i> Diagnose GPS Tables
+        </button>
+        
+        <div id="results">
+            <div class="text-center">
+                <i class="fas fa-circle-notch fa-spin"></i> Click diagnose to start...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function diagnose() {
+            const searchIcon = document.getElementById('searchIcon');
+            const container = document.getElementById('results');
+            
+            searchIcon.classList.add('fa-spin');
+            
+            try {
+                const response = await fetch('http://localhost/Marine_RTTS/Web_Backend/public/test-gps.php');
+                const data = await response.json();
+                
+                if (data.success) {
+                    let html = `
+                        <div class="alert alert-success">
+                            <i class="fas fa-check-circle me-2"></i>
+                            <strong>GPS Data Retrieved Successfully</strong>
+                        </div>
+                    `;
+                    
+                    // Process gps_logs2 since that's where the issue is
+                    if (data.data.gps_logs2) {
+                        const gps2 = data.data.gps_logs2;
+                        
+                        html += `
+                            <div class="card mb-4">
+                                <div class="card-header bg-primary text-white">
+                                    <h5><i class="fas fa-table me-2"></i>gps_logs2 Diagnosis</h5>
+                                </div>
+                                <div class="card-body">
+                        `;
+                        
+                        // Show column structure
+                        if (gps2.columns) {
+                            html += `
+                                <h6>Table Structure:</h6>
+                                <div class="table-responsive mb-3">
+                                    <table class="table table-sm table-striped">
+                                        <thead>
+                                            <tr>
+                                                <th>Column Name</th>
+                                                <th>Data Type</th>
+                                                <th>Null Allowed</th>
+                                                <th>Key</th>
+                                                <th>Default</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                            `;
+                            
+                            gps2.columns.forEach(col => {
+                                const isCoordinate = ['lat', 'latitude', 'long', 'longitude', 'lng'].includes(col.Field.toLowerCase());
+                                const rowClass = isCoordinate ? 'coordinate-col' : '';
+                                html += `
+                                    <tr class="${rowClass}">
+                                        <td><strong>${col.Field}</strong></td>
+                                        <td>${col.Type}</td>
+                                        <td>${col.Null}</td>
+                                        <td>${col.Key || '-'}</td>
+                                        <td>${col.Default || 'NULL'}</td>
+                                    </tr>
+                                `;
+                            });
+                            
+                            html += `
+                                        </tbody>
+                                    </table>
+                                </div>
+                            `;
+                            
+                            // Identify coordinate columns
+                            const coordColumns = gps2.columns.filter(col => 
+                                ['lat', 'latitude', 'long', 'longitude', 'lng'].includes(col.Field.toLowerCase())
+                            );
+                            
+                            if (coordColumns.length > 0) {
+                                html += `
+                                    <div class="alert alert-success">
+                                        <strong>Coordinate Columns Found:</strong> ${coordColumns.map(c => c.Field).join(', ')}
+                                    </div>
+                                `;
+                            } else {
+                                html += `
+                                    <div class="alert alert-warning">
+                                        <strong>No Standard Coordinate Columns Found!</strong><br>
+                                        Available columns: ${gps2.columns.map(c => c.Field).join(', ')}
+                                    </div>
+                                `;
+                            }
+                        }
+                        
+                        // Show raw data
+                        if (gps2.raw_latest) {
+                            html += `
+                                <h6>Raw Latest Record:</h6>
+                                <div class="alert alert-info">
+                                    <pre>${JSON.stringify(gps2.raw_latest, null, 2)}</pre>
+                                </div>
+                            `;
+                            
+                            // Check for coordinate values
+                            const rawData = gps2.raw_latest;
+                            const possibleLatCols = Object.keys(rawData).filter(key => 
+                                ['lat', 'latitude'].includes(key.toLowerCase())
+                            );
+                            const possibleLngCols = Object.keys(rawData).filter(key => 
+                                ['long', 'longitude', 'lng'].includes(key.toLowerCase())
+                            );
+                            
+                            html += `<div class="row">`;
+                            
+                            if (possibleLatCols.length > 0) {
+                                html += `
+                                    <div class="col-md-6">
+                                        <div class="alert alert-success">
+                                            <strong>Latitude Columns Found:</strong><br>
+                                            ${possibleLatCols.map(col => `${col}: ${rawData[col]}`).join('<br>')}
+                                        </div>
+                                    </div>
+                                `;
+                            } else {
+                                html += `
+                                    <div class="col-md-6">
+                                        <div class="alert alert-danger">
+                                            <strong>No Latitude Column Found!</strong><br>
+                                            Looking for: lat, latitude
+                                        </div>
+                                    </div>
+                                `;
+                            }
+                            
+                            if (possibleLngCols.length > 0) {
+                                html += `
+                                    <div class="col-md-6">
+                                        <div class="alert alert-success">
+                                            <strong>Longitude Columns Found:</strong><br>
+                                            ${possibleLngCols.map(col => `${col}: ${rawData[col]}`).join('<br>')}
+                                        </div>
+                                    </div>
+                                `;
+                            } else {
+                                html += `
+                                    <div class="col-md-6">
+                                        <div class="alert alert-danger">
+                                            <strong>No Longitude Column Found!</strong><br>
+                                            Looking for: long, longitude, lng
+                                        </div>
+                                    </div>
+                                `;
+                            }
+                            
+                            html += `</div>`;
+                            
+                            // Show all available data
+                            html += `
+                                <h6>All Available Data in Latest Record:</h6>
+                                <div class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>Column</th>
+                                                <th>Value</th>
+                                                <th>Type</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                            `;
+                            
+                            Object.entries(rawData).forEach(([key, value]) => {
+                                const isCoordinate = ['lat', 'latitude', 'long', 'longitude', 'lng'].includes(key.toLowerCase());
+                                const rowClass = isCoordinate ? 'coordinate-col' : '';
+                                html += `
+                                    <tr class="${rowClass}">
+                                        <td><strong>${key}</strong></td>
+                                        <td>${value === null ? 'NULL' : value}</td>
+                                        <td>${typeof value}</td>
+                                    </tr>
+                                `;
+                            });
+                            
+                            html += `
+                                        </tbody>
+                                    </table>
+                                </div>
+                            `;
+                        }
+                        
+                        html += `</div></div>`;
+                    }
+                    
+                    // Show gps_logs info too
+                    if (data.data.gps_logs) {
+                        const gps1 = data.data.gps_logs;
+                        html += `
+                            <div class="card">
+                                <div class="card-header bg-success text-white">
+                                    <h5><i class="fas fa-table me-2"></i>gps_logs (for comparison)</h5>
+                                </div>
+                                <div class="card-body">
+                                    <p><strong>Records:</strong> ${gps1.count}</p>
+                                    ${gps1.count === 0 ? 
+                                        '<div class="alert alert-warning">Table is empty</div>' : 
+                                        `<div class="alert alert-info">
+                                            <strong>Columns:</strong> ${gps1.columns ? gps1.columns.map(c => c.Field).join(', ') : 'Unknown'}
+                                        </div>`
+                                    }
+                                </div>
+                            </div>
+                        `;
+                    }
+                    
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>Error:</strong> ${data.message || 'Unknown error'}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>Network Error:</strong> ${error.message}
+                    </div>
+                `;
+            } finally {
+                searchIcon.classList.remove('fa-spin');
+            }
+        }
+        
+        // Auto-run diagnosis on page load
+        document.addEventListener('DOMContentLoaded', diagnose);
+    </script>
+</body>
+</html>

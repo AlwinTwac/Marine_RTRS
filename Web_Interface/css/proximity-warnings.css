@@ -1,0 +1,77 @@
+/* Proximity Warning Styles */
+
+/* Flashing animation for proximity warning bubbles */
+@keyframes proximityFlash {
+    0% {
+        opacity: 0.7;
+        transform: scale(1);
+        box-shadow: 0 0 20px rgba(255, 71, 87, 0.6);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1.1);
+        box-shadow: 0 0 30px rgba(255, 71, 87, 0.9);
+    }
+}
+
+/* Proximity warning bubble styling */
+.proximity-warning-bubble {
+    animation: proximityFlash 1s infinite alternate;
+    cursor: pointer;
+}
+
+/* Popup styling for proximity warnings */
+.proximity-warning-popup-content .leaflet-popup-content {
+    margin: 8px 12px;
+    min-width: 200px;
+}
+
+.proximity-warning-popup-content .leaflet-popup-content-wrapper {
+    border-left: 4px solid #ff4757;
+    border-radius: 8px;
+}
+
+.proximity-warning-popup-content .leaflet-popup-tip {
+    border-top-color: #ff4757;
+}
+
+/* Warning marker specific styles */
+.proximity-warning-marker {
+    z-index: 1000 !important;
+}
+
+/* Proximity alert status styling */
+.proximity-alert-status {
+    background: linear-gradient(45deg, #ff4757, #ff6b7a);
+    color: white;
+    padding: 8px 12px;
+    border-radius: 20px;
+    font-weight: bold;
+    animation: pulseAlert 2s infinite;
+}
+
+@keyframes pulseAlert {
+    0%, 100% {
+        transform: scale(1);
+    }
+    50% {
+        transform: scale(1.05);
+    }
+}
+
+/* Distance indicator styling */
+.distance-indicator {
+    background: rgba(255, 71, 87, 0.1);
+    border: 1px solid #ff4757;
+    border-radius: 15px;
+    padding: 4px 8px;
+    font-size: 12px;
+    font-weight: bold;
+    color: #ff4757;
+}
+
+/* Vessel marker enhancements when in proximity */
+.vessel-marker-proximity {
+    border: 3px solid #ff4757 !important;
+    box-shadow: 0 0 15px rgba(255, 71, 87, 0.5) !important;
+}

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Coordinate Fix Test</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        .success-coords { color: #28a745; font-weight: bold; }
+        .error-coords { color: #dc3545; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <div class="container mt-4">
+        <h1><i class="fas fa-check-circle me-2"></i>Coordinate Fix Verification</h1>
+        <p class="text-muted">Testing if the latitude/longitude fix is working for SEON101</p>
+        
+        <button class="btn btn-success mb-3" onclick="testFix()">
+            <i class="fas fa-play" id="testIcon"></i> Test Coordinate Fix
+        </button>
+        
+        <div id="results">
+            <div class="text-center">
+                <i class="fas fa-circle-notch fa-spin"></i> Click test to verify fix...
+            </div>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script>
+        async function testFix() {
+            const testIcon = document.getElementById('testIcon');
+            const container = document.getElementById('results');
+            
+            testIcon.classList.add('fa-spin');
+            
+            try {
+                const response = await fetch(`${CONFIG.API_BASE_URL}/dashboard/map-data`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    let html = `
+                        <div class="alert alert-success">
+                            <i class="fas fa-check-circle me-2"></i>
+                            <strong>Map API Response Received</strong>
+                        </div>
+                    `;
+                    
+                    // Find SEON101 vessel
+                    const seon101 = data.data.vessels.find(v => 
+                        v.vessel_name.toLowerCase() === 'seon101'
+                    );
+                    
+                    if (seon101) {
+                        const hasValidCoords = seon101.latitude !== null && 
+                                             seon101.longitude !== null && 
+                                             !isNaN(seon101.latitude) && 
+                                             !isNaN(seon101.longitude);
+                        
+                        html += `
+                            <div class="card">
+                                <div class="card-header ${hasValidCoords ? 'bg-success' : 'bg-danger'} text-white">
+                                    <h5><i class="fas fa-ship me-2"></i>SEON101 Coordinates Test</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <h6>Coordinate Values:</h6>
+                                            <p class="${hasValidCoords ? 'success-coords' : 'error-coords'}">
+                                                <strong>Latitude:</strong> ${seon101.latitude}<br>
+                                                <strong>Longitude:</strong> ${seon101.longitude}
+                                            </p>
+                                            <p>
+                                                <strong>Source:</strong> ${seon101.source}<br>
+                                                <strong>Last Update:</strong> ${seon101.last_position_update ? new Date(seon101.last_position_update).toLocaleString() : 'N/A'}
+                                            </p>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <h6>Additional Data:</h6>
+                                            <p>
+                                                <strong>Satellites:</strong> ${seon101.satellites || 'N/A'}<br>
+                                                <strong>Altitude:</strong> ${seon101.altitude || 'N/A'}<br>
+                                                <strong>Vessel Type:</strong> ${seon101.vessel_type}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    
+                                    ${hasValidCoords ? 
+                                        `<div class="alert alert-success mt-3">
+                                            <i class="fas fa-check-circle me-2"></i>
+                                            <strong>SUCCESS!</strong> SEON101 now has valid coordinates from gps_logs2 table.
+                                        </div>` :
+                                        `<div class="alert alert-danger mt-3">
+                                            <i class="fas fa-exclamation-triangle me-2"></i>
+                                            <strong>ISSUE:</strong> Coordinates are still null or invalid.
+                                        </div>`
+                                    }
+                                </div>
+                            </div>
+                        `;
+                        
+                        // Expected coordinates from diagnosis
+                        html += `
+                            <div class="card mt-3">
+                                <div class="card-header bg-info text-white">
+                                    <h6><i class="fas fa-info-circle me-2"></i>Expected vs Actual</h6>
+                                </div>
+                                <div class="card-body">
+                                    <div class="row">
+                                        <div class="col-md-6">
+                                            <h6>Expected (from diagnosis):</h6>
+                                            <p class="success-coords">
+                                                <strong>Latitude:</strong> -17.853672<br>
+                                                <strong>Longitude:</strong> 31.006559
+                                            </p>
+                                        </div>
+                                        <div class="col-md-6">
+                                            <h6>Actual (from API):</h6>
+                                            <p class="${hasValidCoords ? 'success-coords' : 'error-coords'}">
+                                                <strong>Latitude:</strong> ${seon101.latitude}<br>
+                                                <strong>Longitude:</strong> ${seon101.longitude}
+                                            </p>
+                                        </div>
+                                    </div>
+                                    
+                                    ${(seon101.latitude == -17.853672 && seon101.longitude == 31.006559) ?
+                                        `<div class="alert alert-success">
+                                            <i class="fas fa-bullseye me-2"></i>
+                                            <strong>PERFECT MATCH!</strong> Coordinates match exactly.
+                                        </div>` :
+                                        hasValidCoords ?
+                                        `<div class="alert alert-warning">
+                                            <i class="fas fa-info-circle me-2"></i>
+                                            <strong>COORDINATES VALID</strong> but different from expected (newer GPS data).
+                                        </div>` :
+                                        `<div class="alert alert-danger">
+                                            <i class="fas fa-times-circle me-2"></i>
+                                            <strong>COORDINATES INVALID</strong> - Fix needed.
+                                        </div>`
+                                    }
+                                </div>
+                            </div>
+                        `;
+                        
+                    } else {
+                        html += `
+                            <div class="alert alert-warning">
+                                <i class="fas fa-exclamation-triangle me-2"></i>
+                                <strong>SEON101 vessel not found in API response</strong><br>
+                                <small>Available vessels: ${data.data.vessels.map(v => v.vessel_name).join(', ')}</small>
+                            </div>
+                        `;
+                    }
+                    
+                    // Show all vessels for reference
+                    html += `
+                        <div class="card mt-3">
+                            <div class="card-header">
+                                <h6><i class="fas fa-list me-2"></i>All Vessels in Response</h6>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-sm">
+                                        <thead>
+                                            <tr>
+                                                <th>Vessel</th>
+                                                <th>Latitude</th>
+                                                <th>Longitude</th>
+                                                <th>Source</th>
+                                                <th>Status</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                    `;
+                    
+                    data.data.vessels.forEach(vessel => {
+                        const hasCoords = vessel.latitude !== null && vessel.longitude !== null;
+                        const statusClass = hasCoords ? 'text-success' : 'text-danger';
+                        const statusIcon = hasCoords ? 'fa-check-circle' : 'fa-times-circle';
+                        
+                        html += `
+                            <tr>
+                                <td><strong>${vessel.vessel_name}</strong></td>
+                                <td>${vessel.latitude || 'NULL'}</td>
+                                <td>${vessel.longitude || 'NULL'}</td>
+                                <td>${vessel.source}</td>
+                                <td class="${statusClass}">
+                                    <i class="fas ${statusIcon}"></i>
+                                    ${hasCoords ? 'Valid' : 'Invalid'}
+                                </td>
+                            </tr>
+                        `;
+                    });
+                    
+                    html += `
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                    
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>API Error:</strong> ${data.message}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>Network Error:</strong> ${error.message}
+                    </div>
+                `;
+            } finally {
+                testIcon.classList.remove('fa-spin');
+            }
+        }
+        
+        // Auto-run test on page load
+        document.addEventListener('DOMContentLoaded', testFix);
+    </script>
+</body>
+</html>

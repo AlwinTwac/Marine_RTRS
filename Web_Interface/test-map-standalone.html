@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MERS Map Test</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        #mapContainer { height: 600px; }
+        .status-panel { position: fixed; top: 10px; right: 10px; z-index: 1000; background: white; padding: 10px; border-radius: 5px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .vessel-marker { z-index: 1000; }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <h1 class="my-3">MERS Real-Time Map Test</h1>
+        
+        <div class="status-panel">
+            <div id="mapStatus">
+                <i class="fas fa-circle-notch fa-spin"></i> Initializing...
+            </div>
+            <div id="dataStatus" class="mt-2 small">
+                Waiting for data...
+            </div>
+            <button class="btn btn-sm btn-primary mt-2" onclick="testMap.loadMapData()">
+                <i class="fas fa-sync"></i> Refresh
+            </button>
+        </div>
+        
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">
+                    <i class="fas fa-map me-2"></i>Live GPS Tracking
+                </h5>
+            </div>
+            <div class="card-body p-0">
+                <div id="mapContainer"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="js/config.js"></script>
+    <script>
+        class TestMapManager {
+            constructor(containerId) {
+                this.containerId = containerId;
+                this.map = null;
+                this.markers = new Map();
+                this.isInitialized = false;
+                this.updateCount = 0;
+            }
+
+            initialize() {
+                try {
+                    console.log('Initializing test map...');
+                    
+                    // Create map instance
+                    this.map = L.map(this.containerId, {
+                        center: CONFIG.MAP_DEFAULT_CENTER,
+                        zoom: CONFIG.MAP_DEFAULT_ZOOM,
+                        zoomControl: true,
+                        attributionControl: true
+                    });
+
+                    // Add tile layer
+                    L.tileLayer(CONFIG.MAP_TILE_URL, {
+                        attribution: CONFIG.MAP_ATTRIBUTION,
+                        maxZoom: CONFIG.MAP_MAX_ZOOM
+                    }).addTo(this.map);
+
+                    this.isInitialized = true;
+                    
+                    // Update status
+                    document.getElementById('mapStatus').innerHTML = 
+                        '<i class="fas fa-check-circle text-success"></i> Map Ready';
+                    
+                    // Load initial data
+                    this.loadMapData();
+                    
+                    // Set up auto-refresh every 5 seconds for testing
+                    setInterval(() => {
+                        this.loadMapData();
+                    }, 5000);
+
+                    console.log('Test map initialized successfully');
+
+                } catch (error) {
+                    console.error('Failed to initialize test map:', error);
+                    document.getElementById('mapStatus').innerHTML = 
+                        '<i class="fas fa-exclamation-triangle text-danger"></i> Map Error';
+                }
+            }
+
+            async loadMapData() {
+                if (!this.isInitialized) {
+                    console.log('Map not ready yet');
+                    return;
+                }
+
+                try {
+                    console.log('Loading map data...');
+                    
+                    const response = await fetch(`${CONFIG.API_BASE_URL}/dashboard/map-data`);
+                    const data = await response.json();
+
+                    if (data.success && data.data && data.data.vessels) {
+                        this.updateCount++;
+                        console.log(`Update #${this.updateCount}: Found ${data.data.vessels.length} vessels`);
+                        
+                        // Clear existing markers
+                        this.markers.forEach(marker => this.map.removeLayer(marker));
+                        this.markers.clear();
+
+                        // Add vessel markers
+                        data.data.vessels.forEach(vessel => {
+                            if (vessel.latitude && vessel.longitude) {
+                                const marker = this.createVesselMarker(vessel);
+                                if (marker) {
+                                    this.map.addLayer(marker);
+                                    this.markers.set(vessel.vessel_id, marker);
+                                }
+                            }
+                        });
+
+                        // Update status
+                        document.getElementById('mapStatus').innerHTML = 
+                            `<i class="fas fa-check-circle text-success"></i> Active (Update #${this.updateCount})`;
+                        
+                        document.getElementById('dataStatus').innerHTML = 
+                            `${data.data.vessels.length} vessels • ${new Date().toLocaleTimeString()}`;
+
+                        // Auto-fit map to show all vessels
+                        if (data.data.vessels.length > 0) {
+                            const group = new L.featureGroup(Array.from(this.markers.values()));
+                            this.map.fitBounds(group.getBounds().pad(0.1));
+                        }
+
+                    } else {
+                        console.error('No vessel data received:', data);
+                        document.getElementById('dataStatus').innerHTML = 
+                            `No data • ${new Date().toLocaleTimeString()}`;
+                    }
+
+                } catch (error) {
+                    console.error('Error loading map data:', error);
+                    document.getElementById('mapStatus').innerHTML = 
+                        '<i class="fas fa-exclamation-triangle text-danger"></i> Data Error';
+                    document.getElementById('dataStatus').innerHTML = 
+                        `Error: ${error.message}`;
+                }
+            }
+
+            createVesselMarker(vessel) {
+                try {
+                    const lat = parseFloat(vessel.latitude);
+                    const lng = parseFloat(vessel.longitude);
+
+                    if (isNaN(lat) || isNaN(lng)) {
+                        console.warn('Invalid coordinates for vessel:', vessel);
+                        return null;
+                    }
+
+                    // Create custom icon
+                    const vesselIcon = L.divIcon({
+                        className: 'vessel-marker',
+                        html: `
+                            <div style="
+                                background-color: #007bff;
+                                border: 3px solid white;
+                                border-radius: 50%;
+                                width: 24px;
+                                height: 24px;
+                                display: flex;
+                                align-items: center;
+                                justify-content: center;
+                                color: white;
+                                font-size: 12px;
+                                font-weight: bold;
+                                box-shadow: 0 3px 6px rgba(0,0,0,0.3);
+                                cursor: pointer;
+                            ">
+                                🚢
+                            </div>
+                        `,
+                        iconSize: [24, 24],
+                        iconAnchor: [12, 12]
+                    });
+
+                    // Create marker
+                    const marker = L.marker([lat, lng], { icon: vesselIcon });
+
+                    // Create popup content
+                    const popupContent = `
+                        <div class="vessel-popup">
+                            <h6><strong>${vessel.vessel_name}</strong></h6>
+                            <table class="table table-sm">
+                                <tr><td><strong>Type:</strong></td><td>${vessel.vessel_type || 'Unknown'}</td></tr>
+                                <tr><td><strong>Position:</strong></td><td>${lat.toFixed(6)}, ${lng.toFixed(6)}</td></tr>
+                                <tr><td><strong>Speed:</strong></td><td>${vessel.speed_knots || 0} knots</td></tr>
+                                <tr><td><strong>Satellites:</strong></td><td>${vessel.satellites || 'N/A'}</td></tr>
+                                <tr><td><strong>Source:</strong></td><td>${vessel.source || 'Unknown'}</td></tr>
+                                <tr><td><strong>Last Update:</strong></td><td>${vessel.last_position_update ? new Date(vessel.last_position_update).toLocaleString() : 'N/A'}</td></tr>
+                            </table>
+                        </div>
+                    `;
+
+                    marker.bindPopup(popupContent);
+                    return marker;
+
+                } catch (error) {
+                    console.error('Error creating vessel marker:', error);
+                    return null;
+                }
+            }
+        }
+
+        // Initialize when page loads
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('Initializing test map...');
+            window.testMap = new TestMapManager('mapContainer');
+            window.testMap.initialize();
+        });
+    </script>
+</body>
+</html>

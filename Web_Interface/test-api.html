@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>API Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .test-result { margin: 10px 0; padding: 10px; border-radius: 5px; }
+        .success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+        pre { background: #f8f9fa; padding: 10px; border-radius: 5px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <h1>MERS API Test</h1>
+    
+    <div>
+        <button onclick="testAPI()">Test API Connection</button>
+        <button onclick="testVessels()">Test Vessels Endpoint</button>
+        <button onclick="testIncidents()">Test Incidents Endpoint</button>
+        <button onclick="testCommunications()">Test Communications Endpoint</button>
+    </div>
+    
+    <div id="results"></div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost/Marine_RTTS/Web_Backend/public/api-test.php/api/v1';
+        
+        function addResult(title, success, data) {
+            const results = document.getElementById('results');
+            const div = document.createElement('div');
+            div.className = `test-result ${success ? 'success' : 'error'}`;
+            div.innerHTML = `
+                <h3>${title}</h3>
+                <pre>${JSON.stringify(data, null, 2)}</pre>
+            `;
+            results.appendChild(div);
+        }
+        
+        async function testAPI() {
+            try {
+                const response = await fetch('http://localhost/Marine_RTTS/Web_Backend/public/test-api.php');
+                const data = await response.json();
+                addResult('API Connection Test', response.ok, data);
+            } catch (error) {
+                addResult('API Connection Test', false, { error: error.message });
+            }
+        }
+        
+        async function testVessels() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/vessels`);
+                const data = await response.json();
+                addResult('Vessels Endpoint Test', response.ok, data);
+            } catch (error) {
+                addResult('Vessels Endpoint Test', false, { error: error.message });
+            }
+        }
+        
+        async function testIncidents() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/incidents`);
+                const data = await response.json();
+                addResult('Incidents Endpoint Test', response.ok, data);
+            } catch (error) {
+                addResult('Incidents Endpoint Test', false, { error: error.message });
+            }
+        }
+        
+        async function testCommunications() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/communications`);
+                const data = await response.json();
+                addResult('Communications Endpoint Test', response.ok, data);
+            } catch (error) {
+                addResult('Communications Endpoint Test', false, { error: error.message });
+            }
+        }
+    </script>
+</body>
+</html>

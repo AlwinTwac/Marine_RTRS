@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MERS Vessel API Test</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h1>MERS Vessel API Test</h1>
+        
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Test Vessel Creation</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="testForm">
+                            <div class="mb-3">
+                                <label for="vesselName" class="form-label">Vessel Name</label>
+                                <input type="text" class="form-control" id="vesselName" value="Test Vessel 001" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="imoNumber" class="form-label">IMO Number</label>
+                                <input type="text" class="form-control" id="imoNumber" value="1234567" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="vesselType" class="form-label">Vessel Type</label>
+                                <select class="form-select" id="vesselType" required>
+                                    <option value="cargo">Cargo Ship</option>
+                                    <option value="tanker">Tanker</option>
+                                    <option value="fishing">Fishing Vessel</option>
+                                </select>
+                            </div>
+                            <div class="mb-3">
+                                <label for="captainName" class="form-label">Captain Name</label>
+                                <input type="text" class="form-control" id="captainName" value="Captain Test" required>
+                            </div>
+                            <div class="mb-3">
+                                <label for="contactNumber" class="form-label">Contact Number</label>
+                                <input type="tel" class="form-control" id="contactNumber" value="+1234567890">
+                            </div>
+                            <button type="button" class="btn btn-primary" onclick="testCreateVessel()">Create Test Vessel</button>
+                            <button type="button" class="btn btn-secondary" onclick="testLogin()">Test Login First</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>API Test Results</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="results" style="max-height: 400px; overflow-y: auto;">
+                            <p class="text-muted">Test results will appear here...</p>
+                        </div>
+                        <button type="button" class="btn btn-outline-secondary btn-sm" onclick="clearResults()">Clear Results</button>
+                        <button type="button" class="btn btn-outline-info btn-sm" onclick="testGetVessels()">Get All Vessels</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Configuration
+        const API_BASE_URL = 'http://localhost:8080/api/v1';
+        let authToken = localStorage.getItem('mers_token');
+
+        function log(message, type = 'info') {
+            const results = document.getElementById('results');
+            const timestamp = new Date().toLocaleTimeString();
+            const alertClass = type === 'error' ? 'alert-danger' : type === 'success' ? 'alert-success' : 'alert-info';
+            
+            results.innerHTML += `
+                <div class="alert ${alertClass} alert-sm py-2 mb-2">
+                    <small class="text-muted">[${timestamp}]</small><br>
+                    ${message}
+                </div>
+            `;
+            results.scrollTop = results.scrollHeight;
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '<p class="text-muted">Test results cleared...</p>';
+        }
+
+        async function makeRequest(method, endpoint, data = null) {
+            const url = `${API_BASE_URL}${endpoint}`;
+            const headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            };
+
+            if (authToken) {
+                headers['Authorization'] = `Bearer ${authToken}`;
+            }
+
+            const config = {
+                method,
+                headers
+            };
+
+            if (data) {
+                config.body = JSON.stringify(data);
+            }
+
+            try {
+                log(`Making ${method} request to ${endpoint}...`);
+                const response = await fetch(url, config);
+                const result = await response.json();
+                
+                if (response.ok) {
+                    log(`✅ ${method} ${endpoint}: ${JSON.stringify(result, null, 2)}`, 'success');
+                } else {
+                    log(`❌ ${method} ${endpoint}: ${JSON.stringify(result, null, 2)}`, 'error');
+                }
+                
+                return result;
+            } catch (error) {
+                log(`❌ Network error: ${error.message}`, 'error');
+                return { success: false, message: error.message };
+            }
+        }
+
+        async function testLogin() {
+            const result = await makeRequest('POST', '/auth/login', {
+                username: 'admin',
+                password: 'password'
+            });
+
+            if (result.success && result.token) {
+                authToken = result.token;
+                localStorage.setItem('mers_token', authToken);
+                log('✅ Login successful! Token saved.', 'success');
+            } else {
+                log('❌ Login failed!', 'error');
+            }
+        }
+
+        async function testCreateVessel() {
+            if (!authToken) {
+                log('⚠️ Please login first!', 'error');
+                return;
+            }
+
+            const vesselData = {
+                vessel_name: document.getElementById('vesselName').value,
+                imo_number: document.getElementById('imoNumber').value,
+                vessel_type: document.getElementById('vesselType').value,
+                captain_name: document.getElementById('captainName').value,
+                contact_number: document.getElementById('contactNumber').value,
+                is_active: true
+            };
+
+            const result = await makeRequest('POST', '/vessels', vesselData);
+            
+            if (result.success) {
+                log('🚢 Vessel created successfully!', 'success');
+                // Generate new IMO for next test
+                document.getElementById('imoNumber').value = Math.floor(Math.random() * 9000000) + 1000000;
+            }
+        }
+
+        async function testGetVessels() {
+            if (!authToken) {
+                log('⚠️ Please login first!', 'error');
+                return;
+            }
+
+            const result = await makeRequest('GET', '/vessels');
+            
+            if (result.success) {
+                log(`📋 Found ${result.data.length} vessels in database`, 'success');
+            }
+        }
+
+        // Auto-login on page load if no token
+        window.addEventListener('load', () => {
+            if (!authToken) {
+                log('No auth token found. Click "Test Login First" to authenticate.');
+            } else {
+                log('Auth token found. Ready to test vessel creation.');
+            }
+        });
+    </script>
+</body>
+</html>

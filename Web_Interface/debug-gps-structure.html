@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GPS Table Structure Debug</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container mt-4">
+        <h1><i class="fas fa-database me-2"></i>GPS Table Structure Debug</h1>
+        <p class="text-muted">Checking actual column names in GPS tables to fix undefined coordinates</p>
+        
+        <button class="btn btn-primary mb-3" onclick="loadTableStructure()">
+            <i class="fas fa-sync" id="refreshIcon"></i> Check Table Structure
+        </button>
+        
+        <div id="results">
+            <div class="text-center">
+                <i class="fas fa-circle-notch fa-spin"></i> Loading...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function loadTableStructure() {
+            const refreshIcon = document.getElementById('refreshIcon');
+            const container = document.getElementById('results');
+            
+            refreshIcon.classList.add('fa-spin');
+            
+            try {
+                const response = await fetch('http://localhost/Marine_RTTS/Web_Backend/public/debug-gps-columns.php');
+                const data = await response.json();
+                
+                if (data.success) {
+                    let html = `
+                        <div class="alert alert-success">
+                            <i class="fas fa-check-circle me-2"></i>
+                            <strong>Database Connection Successful</strong>
+                        </div>
+                    `;
+                    
+                    // Process each table
+                    Object.entries(data.tables).forEach(([tableName, tableInfo]) => {
+                        html += `<div class="card mb-4">`;
+                        html += `<div class="card-header"><h5><i class="fas fa-table me-2"></i>${tableName}</h5></div>`;
+                        html += `<div class="card-body">`;
+                        
+                        if (tableInfo.exists) {
+                            // Show columns
+                            html += `<h6>Table Structure:</h6>`;
+                            html += `<div class="table-responsive">`;
+                            html += `<table class="table table-sm table-striped">`;
+                            html += `<thead><tr><th>Column</th><th>Type</th><th>Null</th><th>Key</th><th>Default</th></tr></thead>`;
+                            html += `<tbody>`;
+                            
+                            tableInfo.columns.forEach(col => {
+                                const isCoordinate = ['lat', 'latitude', 'long', 'longitude'].includes(col.Field.toLowerCase());
+                                const rowClass = isCoordinate ? 'table-warning' : '';
+                                html += `<tr class="${rowClass}">`;
+                                html += `<td><strong>${col.Field}</strong></td>`;
+                                html += `<td>${col.Type}</td>`;
+                                html += `<td>${col.Null}</td>`;
+                                html += `<td>${col.Key}</td>`;
+                                html += `<td>${col.Default || 'NULL'}</td>`;
+                                html += `</tr>`;
+                            });
+                            
+                            html += `</tbody></table></div>`;
+                            
+                            // Show sample data
+                            if (tableInfo.sample_data) {
+                                html += `<h6 class="mt-3">Sample Data:</h6>`;
+                                html += `<div class="alert alert-info">`;
+                                html += `<pre>${JSON.stringify(tableInfo.sample_data, null, 2)}</pre>`;
+                                html += `</div>`;
+                                
+                                // Highlight coordinate columns
+                                const coordColumns = Object.keys(tableInfo.sample_data).filter(key => 
+                                    ['lat', 'latitude', 'long', 'longitude'].includes(key.toLowerCase())
+                                );
+                                
+                                if (coordColumns.length > 0) {
+                                    html += `<div class="alert alert-success">`;
+                                    html += `<strong>Coordinate Columns Found:</strong> ${coordColumns.join(', ')}`;
+                                    html += `</div>`;
+                                } else {
+                                    html += `<div class="alert alert-warning">`;
+                                    html += `<strong>No standard coordinate columns found!</strong> Available columns: ${Object.keys(tableInfo.sample_data).join(', ')}`;
+                                    html += `</div>`;
+                                }
+                            } else {
+                                html += `<div class="alert alert-warning">No sample data available (table might be empty)</div>`;
+                            }
+                            
+                        } else {
+                            html += `<div class="alert alert-danger">Table does not exist: ${tableInfo.error}</div>`;
+                        }
+                        
+                        html += `</div></div>`;
+                    });
+                    
+                    container.innerHTML = html;
+                } else {
+                    container.innerHTML = `
+                        <div class="alert alert-danger">
+                            <i class="fas fa-exclamation-triangle me-2"></i>
+                            <strong>Database Error:</strong> ${data.error}
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                container.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="fas fa-exclamation-triangle me-2"></i>
+                        <strong>Network Error:</strong> ${error.message}
+                    </div>
+                `;
+            } finally {
+                refreshIcon.classList.remove('fa-spin');
+            }
+        }
+        
+        // Load data when page loads
+        document.addEventListener('DOMContentLoaded', loadTableStructure);
+    </script>
+</body>
+</html>

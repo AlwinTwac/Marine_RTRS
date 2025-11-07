@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Test SMS Notification</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 600px;
+            margin: 50px auto;
+            padding: 20px;
+        }
+        .btn {
+            padding: 12px 24px;
+            font-size: 16px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 10px 5px;
+        }
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        .result {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        pre {
+            background: #f4f4f4;
+            padding: 10px;
+            border-radius: 5px;
+            overflow-x: auto;
+            max-height: 400px;
+        }
+    </style>
+</head>
+<body>
+    <h1>🚨 Test SMS Notification System</h1>
+    <p>Test the Twilio SMS integration by sending test notifications to <strong>+263782931580</strong></p>
+
+    <div>
+        <button class="btn btn-success" onclick="sendTestCollisionAlert()">
+            🚢 Send Collision Alert SMS
+        </button>
+        <button class="btn btn-primary" onclick="sendTestWeatherAlert()">
+            ⛈️ Send Weather Alert SMS
+        </button>
+        <button class="btn btn-danger" onclick="sendTestEmergencyAlert()">
+            🆘 Send Emergency Alert SMS
+        </button>
+    </div>
+
+    <div id="result"></div>
+
+    <script>
+        async function sendSMS(message, latitude = null, longitude = null, priority = 'urgent') {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<p>Sending SMS...</p>';
+
+            try {
+                const response = await fetch('http://localhost/Marine_RTTS/Web_Backend/public/send-sms.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        message: message,
+                        latitude: latitude,
+                        longitude: longitude,
+                        timestamp: new Date().toISOString(),
+                        priority: priority
+                    })
+                });
+
+                const result = await response.json();
+
+                if (result.success) {
+                    resultDiv.innerHTML = `
+                        <div class="result success">
+                            <h3>✅ SMS Sent Successfully!</h3>
+                            <p><strong>Message ID:</strong> ${result.data.sid}</p>
+                            <p><strong>Status:</strong> ${result.data.status}</p>
+                            <p><strong>To:</strong> ${result.data.to}</p>
+                            <p><strong>From:</strong> ${result.data.from}</p>
+                            <p><strong>Time:</strong> ${new Date(result.data.timestamp).toLocaleString()}</p>
+                            <p>Check your phone (+263782931580) for the SMS!</p>
+                        </div>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `
+                        <div class="result error">
+                            <h3>❌ SMS Failed</h3>
+                            <p><strong>Error:</strong> ${result.message}</p>
+                            <pre>${JSON.stringify(result, null, 2)}</pre>
+                        </div>
+                    `;
+                }
+
+                console.log('SMS Result:', result);
+
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <div class="result error">
+                        <h3>❌ Request Failed</h3>
+                        <p><strong>Error:</strong> ${error.message}</p>
+                    </div>
+                `;
+                console.error('Error:', error);
+            }
+        }
+
+        function sendTestCollisionAlert() {
+            sendSMS(
+                'COLLISION WARNING: Two vessels detected on collision course. Distance: 1.2 km. Immediate action required!',
+                -17.8292,
+                31.0522,
+                'urgent'
+            );
+        }
+
+        function sendTestWeatherAlert() {
+            sendSMS(
+                'SEVERE WEATHER ALERT: Storm approaching vessel area. Wind speeds: 45 knots. Take shelter immediately.',
+                -17.8350,
+                31.0600,
+                'high'
+            );
+        }
+
+        function sendTestEmergencyAlert() {
+            sendSMS(
+                'EMERGENCY: Distress signal received from vessel DECANTER. Man overboard situation. Rescue operations initiated.',
+                -17.8400,
+                31.0700,
+                'urgent'
+            );
+        }
+    </script>
+</body>
+</html>

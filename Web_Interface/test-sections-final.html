@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MERS Sections Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .test-section { margin: 20px 0; padding: 20px; border: 1px solid #ddd; border-radius: 5px; }
+        .success { background-color: #d4edda; color: #155724; }
+        .error { background-color: #f8d7da; color: #721c24; }
+        button { padding: 10px 20px; margin: 5px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>MERS Sections Test</h1>
+    
+    <div class="test-section">
+        <h2>Test Individual Endpoints</h2>
+        <button onclick="testVessels()">Test Vessels</button>
+        <button onclick="testIncidents()">Test Incidents</button>
+        <button onclick="testAlerts()">Test Alerts</button>
+        <button onclick="testCommunications()">Test Communications</button>
+    </div>
+    
+    <div id="results"></div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost/Marine_RTTS/Web_Backend/public/api-test.php/api/v1';
+        
+        function addResult(title, success, data) {
+            const results = document.getElementById('results');
+            const div = document.createElement('div');
+            div.className = `test-section ${success ? 'success' : 'error'}`;
+            div.innerHTML = `
+                <h3>${title}</h3>
+                <p><strong>Status:</strong> ${success ? 'SUCCESS' : 'FAILED'}</p>
+                <p><strong>Data Count:</strong> ${Array.isArray(data?.data) ? data.data.length : 'N/A'}</p>
+                <details>
+                    <summary>View Response</summary>
+                    <pre>${JSON.stringify(data, null, 2)}</pre>
+                </details>
+            `;
+            results.appendChild(div);
+        }
+        
+        async function testVessels() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/vessels`);
+                const data = await response.json();
+                addResult('Vessels Endpoint', response.ok && data.success, data);
+            } catch (error) {
+                addResult('Vessels Endpoint', false, { error: error.message });
+            }
+        }
+        
+        async function testIncidents() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/incidents`);
+                const data = await response.json();
+                addResult('Incidents Endpoint', response.ok && data.success, data);
+            } catch (error) {
+                addResult('Incidents Endpoint', false, { error: error.message });
+            }
+        }
+        
+        async function testAlerts() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/alerts`);
+                const data = await response.json();
+                addResult('Alerts Endpoint', response.ok && data.success, data);
+            } catch (error) {
+                addResult('Alerts Endpoint', false, { error: error.message });
+            }
+        }
+        
+        async function testCommunications() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/communications`);
+                const data = await response.json();
+                addResult('Communications Endpoint', response.ok && data.success, data);
+            } catch (error) {
+                addResult('Communications Endpoint', false, { error: error.message });
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MERS Connection Test</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div class="container mt-5">
+        <h1><i class="fas fa-network-wired me-2"></i>MERS Connection Test</h1>
+        <p class="text-muted">Testing frontend-backend connectivity and vessel management functionality</p>
+        
+        <div class="row">
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Connection Tests</h5>
+                    </div>
+                    <div class="card-body">
+                        <div class="d-grid gap-2">
+                            <button class="btn btn-primary" onclick="testAPIConnection()">
+                                <i class="fas fa-plug me-2"></i>Test API Connection
+                            </button>
+                            <button class="btn btn-secondary" onclick="testLogin()">
+                                <i class="fas fa-sign-in-alt me-2"></i>Test Login
+                            </button>
+                            <button class="btn btn-info" onclick="testVesselEndpoints()">
+                                <i class="fas fa-ship me-2"></i>Test Vessel Endpoints
+                            </button>
+                            <button class="btn btn-success" onclick="testCreateVessel()">
+                                <i class="fas fa-plus me-2"></i>Test Create Vessel
+                            </button>
+                            <button class="btn btn-warning" onclick="testWebSocket()">
+                                <i class="fas fa-wifi me-2"></i>Test WebSocket
+                            </button>
+                            <button class="btn btn-danger" onclick="clearResults()">
+                                <i class="fas fa-trash me-2"></i>Clear Results
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <h5>Quick Vessel Test</h5>
+                    </div>
+                    <div class="card-body">
+                        <form id="quickVesselForm">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <input type="text" class="form-control" id="testVesselName" placeholder="Vessel Name" value="Test Ship 001">
+                                </div>
+                                <div class="col-md-6">
+                                    <input type="text" class="form-control" id="testIMO" placeholder="IMO Number" value="1234567">
+                                </div>
+                            </div>
+                            <div class="row mt-2">
+                                <div class="col-md-6">
+                                    <select class="form-select" id="testVesselType">
+                                        <option value="cargo">Cargo Ship</option>
+                                        <option value="tanker">Tanker</option>
+                                        <option value="fishing">Fishing Vessel</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6">
+                                    <input type="text" class="form-control" id="testCaptain" placeholder="Captain Name" value="Captain Test">
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-primary mt-2" onclick="submitTestVessel()">
+                                <i class="fas fa-save me-2"></i>Create Test Vessel
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Configuration</h5>
+                    </div>
+                    <div class="card-body">
+                        <table class="table table-sm">
+                            <tr><td><strong>API URL:</strong></td><td id="apiUrl">Loading...</td></tr>
+                            <tr><td><strong>WebSocket:</strong></td><td id="wsUrl">Loading...</td></tr>
+                            <tr><td><strong>Frontend:</strong></td><td id="frontendUrl">Loading...</td></tr>
+                            <tr><td><strong>Auth Token:</strong></td><td id="authStatus">Loading...</td></tr>
+                        </table>
+                    </div>
+                </div>
+                
+                <div class="card mt-3">
+                    <div class="card-header">
+                        <h5>Status</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="statusIndicators">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span>API Backend:</span>
+                                <span id="apiStatus" class="badge bg-secondary">Unknown</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span>Authentication:</span>
+                                <span id="authStatusBadge" class="badge bg-secondary">Unknown</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span>WebSocket:</span>
+                                <span id="wsStatus" class="badge bg-secondary">Unknown</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span>Vessel API:</span>
+                                <span id="vesselStatus" class="badge bg-secondary">Unknown</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="row mt-3">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>Test Results</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="results" style="max-height: 400px; overflow-y: auto; font-family: monospace; font-size: 0.9em;">
+                            <p class="text-muted">Test results will appear here...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script>
+        let authToken = localStorage.getItem('mers_token');
+
+        // Initialize page
+        document.addEventListener('DOMContentLoaded', function() {
+            updateConfigDisplay();
+            updateStatusDisplay();
+        });
+
+        function updateConfigDisplay() {
+            document.getElementById('apiUrl').textContent = CONFIG.API_BASE_URL;
+            document.getElementById('wsUrl').textContent = CONFIG.WEBSOCKET_URL;
+            document.getElementById('frontendUrl').textContent = window.location.origin;
+            document.getElementById('authStatus').textContent = authToken ? 'Present' : 'None';
+        }
+
+        function updateStatusDisplay() {
+            // Will be updated by tests
+        }
+
+        function log(message, type = 'info') {
+            const results = document.getElementById('results');
+            const timestamp = new Date().toLocaleTimeString();
+            const icon = type === 'error' ? '❌' : type === 'success' ? '✅' : type === 'warning' ? '⚠️' : 'ℹ️';
+            
+            results.innerHTML += `<div class="mb-1"><small class="text-muted">[${timestamp}]</small> ${icon} ${message}</div>`;
+            results.scrollTop = results.scrollHeight;
+        }
+
+        function clearResults() {
+            document.getElementById('results').innerHTML = '<p class="text-muted">Results cleared...</p>';
+        }
+
+        async function makeRequest(method, endpoint, data = null) {
+            const url = `${CONFIG.API_BASE_URL}${endpoint}`;
+            const headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            };
+
+            if (authToken) {
+                headers['Authorization'] = `Bearer ${authToken}`;
+            }
+
+            const config = { method, headers };
+            if (data) {
+                config.body = JSON.stringify(data);
+            }
+
+            try {
+                log(`Making ${method} request to ${endpoint}...`);
+                const response = await fetch(url, config);
+                const result = await response.json();
+                
+                if (response.ok) {
+                    log(`✅ ${method} ${endpoint}: Success`, 'success');
+                    return { success: true, data: result, status: response.status };
+                } else {
+                    log(`❌ ${method} ${endpoint}: ${response.status} - ${JSON.stringify(result)}`, 'error');
+                    return { success: false, data: result, status: response.status };
+                }
+            } catch (error) {
+                log(`❌ Network error for ${endpoint}: ${error.message}`, 'error');
+                return { success: false, error: error.message };
+            }
+        }
+
+        async function testAPIConnection() {
+            log('🔍 Testing API connection...');
+            // First try simple health check
+            let result = await fetch('http://localhost:8080/simple-health.php')
+                .then(r => r.json())
+                .then(data => ({ success: true, data }))
+                .catch(error => ({ success: false, error: error.message }));
+            
+            if (result.success) {
+                log('✅ Simple PHP backend is working!', 'success');
+                // Now try the full API health check
+                result = await makeRequest('GET', '/health');
+            } else {
+                log(`❌ Basic PHP test failed: ${result.error}`, 'error');
+            }
+            
+            if (result.success) {
+                document.getElementById('apiStatus').className = 'badge bg-success';
+                document.getElementById('apiStatus').textContent = 'Connected';
+                log('🎉 API backend is reachable!', 'success');
+            } else {
+                document.getElementById('apiStatus').className = 'badge bg-danger';
+                document.getElementById('apiStatus').textContent = 'Failed';
+                log('💥 API backend connection failed!', 'error');
+            }
+        }
+
+        async function testLogin() {
+            log('🔑 Testing login...');
+            const result = await makeRequest('POST', '/auth/login', {
+                username: 'admin',
+                password: 'password'
+            });
+
+            if (result.success && result.data.token) {
+                authToken = result.data.token;
+                localStorage.setItem('mers_token', authToken);
+                document.getElementById('authStatusBadge').className = 'badge bg-success';
+                document.getElementById('authStatusBadge').textContent = 'Logged In';
+                document.getElementById('authStatus').textContent = 'Present';
+                log('🎉 Login successful! Token saved.', 'success');
+            } else {
+                document.getElementById('authStatusBadge').className = 'badge bg-danger';
+                document.getElementById('authStatusBadge').textContent = 'Failed';
+                log('💥 Login failed!', 'error');
+            }
+        }
+
+        async function testVesselEndpoints() {
+            if (!authToken) {
+                log('⚠️ Please login first!', 'warning');
+                return;
+            }
+
+            log('🚢 Testing vessel endpoints...');
+            
+            // Test get all vessels
+            const vesselsResult = await makeRequest('GET', '/vessels');
+            if (vesselsResult.success) {
+                log(`📋 Found ${vesselsResult.data.data.length} vessels`, 'success');
+            }
+
+            // Test get vessel types
+            const typesResult = await makeRequest('GET', '/vessels/types');
+            if (typesResult.success) {
+                log(`📝 Vessel types loaded: ${Object.keys(typesResult.data.data).length} types`, 'success');
+                document.getElementById('vesselStatus').className = 'badge bg-success';
+                document.getElementById('vesselStatus').textContent = 'Working';
+            } else {
+                document.getElementById('vesselStatus').className = 'badge bg-danger';
+                document.getElementById('vesselStatus').textContent = 'Failed';
+            }
+        }
+
+        async function testCreateVessel() {
+            if (!authToken) {
+                log('⚠️ Please login first!', 'warning');
+                return;
+            }
+
+            const testVessel = {
+                vessel_name: 'API Test Vessel',
+                imo_number: Math.floor(Math.random() * 9000000) + 1000000,
+                vessel_type: 'cargo',
+                captain_name: 'Test Captain',
+                contact_number: '+1234567890',
+                is_active: true
+            };
+
+            log('🚢 Testing vessel creation...');
+            const result = await makeRequest('POST', '/vessels', testVessel);
+
+            if (result.success) {
+                log('🎉 Test vessel created successfully!', 'success');
+                log(`Vessel ID: ${result.data.data.vessel_id}`, 'success');
+            } else {
+                log('💥 Vessel creation failed!', 'error');
+            }
+        }
+
+        async function submitTestVessel() {
+            if (!authToken) {
+                await testLogin();
+                if (!authToken) return;
+            }
+
+            const vesselData = {
+                vessel_name: document.getElementById('testVesselName').value,
+                imo_number: document.getElementById('testIMO').value,
+                vessel_type: document.getElementById('testVesselType').value,
+                captain_name: document.getElementById('testCaptain').value,
+                is_active: true
+            };
+
+            log('🚢 Creating vessel from form...');
+            const result = await makeRequest('POST', '/vessels', vesselData);
+
+            if (result.success) {
+                log('🎉 Vessel created from form successfully!', 'success');
+                // Generate new IMO for next test
+                document.getElementById('testIMO').value = Math.floor(Math.random() * 9000000) + 1000000;
+            }
+        }
+
+        function testWebSocket() {
+            log('🌐 Testing WebSocket connection...');
+            
+            try {
+                const ws = new WebSocket(CONFIG.WEBSOCKET_URL);
+                
+                ws.onopen = function() {
+                    log('✅ WebSocket connected successfully!', 'success');
+                    document.getElementById('wsStatus').className = 'badge bg-success';
+                    document.getElementById('wsStatus').textContent = 'Connected';
+                    ws.close();
+                };
+                
+                ws.onerror = function(error) {
+                    log('❌ WebSocket connection failed', 'error');
+                    document.getElementById('wsStatus').className = 'badge bg-danger';
+                    document.getElementById('wsStatus').textContent = 'Failed';
+                };
+                
+                ws.onclose = function(event) {
+                    if (event.code === 1000) {
+                        log('WebSocket closed normally', 'info');
+                    } else {
+                        log(`WebSocket closed with code: ${event.code}`, 'warning');
+                    }
+                };
+                
+                // Timeout after 5 seconds
+                setTimeout(() => {
+                    if (ws.readyState === WebSocket.CONNECTING) {
+                        ws.close();
+                        log('⏰ WebSocket connection timeout', 'warning');
+                        document.getElementById('wsStatus').className = 'badge bg-warning';
+                        document.getElementById('wsStatus').textContent = 'Timeout';
+                    }
+                }, 5000);
+                
+            } catch (error) {
+                log(`❌ WebSocket error: ${error.message}`, 'error');
+                document.getElementById('wsStatus').className = 'badge bg-danger';
+                document.getElementById('wsStatus').textContent = 'Error';
+            }
+        }
+    </script>
+</body>
+</html>
